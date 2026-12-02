@@ -258,7 +258,7 @@ test('ChatGPT models expose selectable reasoning efforts through real DSH pi-ai 
 
   const ipc = new EventEmitter()
   const rt = {
-    ctx, state: { bots: { b1: { id: 'b1', model: 'openai-chatgpt/gpt-5.5' } }, rooms: {}, prefs: {} },
+    ctx, config: {}, state: { bots: { b1: { id: 'b1', model: 'openai-chatgpt/gpt-5.5' } }, rooms: {}, prefs: {} },
     refresh: async () => {}, load: async () => {}, readOnly: () => undefined, phoneServe() {}, warn() {},
   }
   installModels(rt)
@@ -425,6 +425,23 @@ test('ChatGPT models expose selectable reasoning efforts through real DSH pi-ai 
   assert.ok(!forkReq.body.prompt_cache_key.includes('sess-fork-child'), 'the forked child id never leaks into the outbound cache key')
   assert.deepEqual(forkReq.body.tools, step1Req.body.tools)
   assert.deepEqual(forkReq.body.input, step1Req.body.input)
+
+  // `cacheAffinity: 'passthrough'` puts the affinity root's real id on the wire, so a host
+  // plugin that routes model traffic by sessionId still recognises the conversation.
+  rt.config.cacheAffinity = 'passthrough'
+  await runTurn('gpt-6.2-sol', undefined, { sessionId: 'sess-fork-child', tools: [toolDef], messages: [userMsg] })
+  assert.equal(requests.at(-1).body.prompt_cache_key, MAIN_SESSION)
+  assert.equal(requests.at(-1).headers['session-id'], MAIN_SESSION)
+  // Session titles never make a host plugin issue a tool call, so they stay digests.
+  await runTurn('gpt-6.2-sol', undefined, { sessionId: 'sess-fork-child', purpose: 'session-title' })
+  assert.equal(requests.at(-1).body.prompt_cache_key, stableCacheKey('title', 'sess-fork-child'))
+
+  // `cacheAffinity: 'off'` leaves the request exactly as the host built it.
+  rt.config.cacheAffinity = 'off'
+  await runTurn('gpt-6.2-sol', undefined, { sessionId: 'sess-fork-child', tools: [toolDef], messages: [userMsg] })
+  assert.equal(requests.at(-1).body.prompt_cache_key, 'sess-fork-child')
+  assert.equal(requests.at(-1).headers['session-id'], 'sess-fork-child')
+  rt.config.cacheAffinity = 'digest'
 
   // Purpose-tagged calls and DS Bot's own tagged requests (e.g. memory) must NOT be rewritten.
   await runTurn('gpt-6.2-sol', undefined, { sessionId: 'sess-fork-child', purpose: 'title' })
