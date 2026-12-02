@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { runInNewContext } from 'node:vm'
 import { build } from 'esbuild'
 import { createSource, heldCardKey } from '../src/client/sources.js'
+import { SHELL_CSS } from '../src/client/styles.js'
 import { teamActions } from '../src/client/team-actions.js'
 
 // Keep each component's hook state across renders. The tool-cell tests cover where
@@ -691,4 +692,10 @@ test('settled question and settled view cards expand and collapse cleanly with l
   vTree = vInstance.render()
   assert.equal(find(vTree, node => node.props?.className?.includes('bt-q-expand')), undefined)
   vInstance.unmount()
+
+  // Collapsed foldable cards with a summary clear the active-card bottom border and bottom radii.
+  assert.match(
+    SHELL_CSS,
+    /\.bt-q\.bt-q-settled>\.bt-q-fold:has\(\+\.bt-q-summary\)\{[^}]*border-bottom:0[^}]*border-radius:16px 16px 0 0/,
+  )
 })
