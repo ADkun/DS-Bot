@@ -95,9 +95,21 @@ export function install(rt, { env = process.env, request = appChatGPTRequest, ip
   // digest keeps raw ids off the wire; `passthrough` keeps the cache hit and the id;
   // `off` changes nothing, for a host whose other plugins route model traffic and their
   // own tool calls by `sessionId` and therefore cannot recognise a digest.
+  const cacheAffinityModes = new Set(['digest', 'passthrough', 'off'])
+  const warnedCacheAffinity = new Set()
   const cacheAffinityMode = () => {
-    const mode = rt.config?.cacheAffinity
-    return mode === 'off' || mode === 'passthrough' ? mode : 'digest'
+    const raw = rt.config?.cacheAffinity
+    if (raw === undefined) return 'digest'
+    // YAML 1.1 readers turn a bare `off` into false; accept either spelling.
+    if (raw === false) return 'off'
+    const mode = typeof raw === 'string' ? raw.trim().toLowerCase() : raw
+    if (cacheAffinityModes.has(mode)) return mode
+    const seen = String(mode)
+    if (!warnedCacheAffinity.has(seen)) {
+      warnedCacheAffinity.add(seen)
+      rt.warn?.('ds-bot: invalid cacheAffinity "%s"; falling back to digest', String(raw))
+    }
+    return 'digest'
   }
   const affinityOriginal = new WeakMap()
   const isCacheAffinityRewritten = options => options !== null && typeof options === 'object' && affinityOriginal.has(options)
